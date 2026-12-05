@@ -1,29 +1,34 @@
 package app;
 
+import data_access.PdfBoxDocumentSource;
 import data_access.SqliteAnnotationDAO;
+import data_access.SqliteDocumentDAO;
 import database.DatabaseManager;
 import interface_adapter.add_annotation.AddAnnotationController;
 import interface_adapter.add_annotation.AddAnnotationPresenter;
 import interface_adapter.add_annotation.AddAnnotationViewModel;
-import use_case.add_annotation.AddAnnotationInteractor;
-
+import interface_adapter.import_pdf.ImportPdfController;
+import interface_adapter.import_pdf.ImportPdfPresenter;
+import interface_adapter.import_pdf.ImportPdfViewModel;
+import interface_adapter.navigate_page.NavigatePageController;
+import interface_adapter.navigate_page.NavigatePagePresenter;
+import interface_adapter.navigate_page.NavigatePageViewModel;
+import interface_adapter.select_text.SelectTextController;
+import interface_adapter.select_text.SelectTextPresenter;
+import interface_adapter.select_text.SelectTextViewModel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
-
-import view.SwingView;
+import use_case.add_annotation.AddAnnotationInteractor;
+import use_case.import_pdf.ImportPdfInteractor;
+import use_case.navigate_page.NavigatePageInteractor;
+import use_case.select_text.SelectTextInteractor;
+import view.MainFrame;
 
 /** Composition root: all concrete dependencies are wired here. */
 public final class Main {
-  /** Prepared statement index for the default document path. */
-  private static final int DOCUMENT_ID_INDEX = 3;
-  /** Prepared statement index for the default document page count. */
-  private static final int PAGE_COUNT_INDEX = 4;
-
   private Main() { }
 
   /**
@@ -35,47 +40,61 @@ public final class Main {
     SwingUtilities.invokeLater(
         () -> {
           try {
-            Path databaseDirectory =
-              Paths.get(System.getProperty("user.home"), ".pdfnotes");
+            final Path databaseDirectory =
+                Paths.get(System.getProperty("user.home"), ".pdfnotes");
             Files.createDirectories(databaseDirectory);
-            DatabaseManager database =
-              new DatabaseManager(
-                databaseDirectory.resolve("app.db").toString());
+            final DatabaseManager database =
+                new DatabaseManager(databaseDirectory.resolve("app.db").toString());
             database.initSchema();
-            ensureDefaultDocument(database);
-            SqliteAnnotationDAO dataAccess =
-              new SqliteAnnotationDAO(database);
-            AddAnnotationViewModel viewModel = new AddAnnotationViewModel();
-            AddAnnotationPresenter presenter = new AddAnnotationPresenter(viewModel);
-            AddAnnotationController controller =
-              new AddAnnotationController(
-                new AddAnnotationInteractor(dataAccess, presenter));
-            new SwingView(controller, viewModel).setVisible(true);
+
+            // One PDFBox adapter serves import, navigation and text selection, so the
+            // open document is parsed once and shared.
+            final PdfBoxDocumentSource pdfSource = new PdfBoxDocumentSource();
+
+            final AddAnnotationViewModel annotationViewModel = new AddAnnotationViewModel();
+            final AddAnnotationController annotationController =
+                new AddAnnotationController(
+                    new AddAnnotationInteractor(
+                        new SqliteAnnotationDAO(database),
+                        new AddAnnotationPresenter(annotationViewModel)));
+
+            final ImportPdfViewModel importViewModel = new ImportPdfViewModel();
+            final ImportPdfController importController =
+                new ImportPdfController(
+                    new ImportPdfInteractor(
+                        new SqliteDocumentDAO(database),
+                        pdfSource,
+                        new ImportPdfPresenter(importViewModel)));
+
+            final NavigatePageViewModel navigateViewModel = new NavigatePageViewModel();
+            final NavigatePageController navigateController =
+                new NavigatePageController(
+                    new NavigatePageInteractor(
+                        pdfSource, new NavigatePagePresenter(navigateViewModel)));
+
+            final SelectTextViewModel selectTextViewModel = new SelectTextViewModel();
+            final SelectTextController selectTextController =
+                new SelectTextController(
+                    new SelectTextInteractor(
+                        pdfSource, new SelectTextPresenter(selectTextViewModel)));
+
+            new MainFrame(
+                    annotationController,
+                    annotationViewModel,
+                    importController,
+                    importViewModel,
+                    navigateController,
+                    navigateViewModel,
+                    selectTextController,
+                    selectTextViewModel)
+                .setVisible(true);
           } catch (Exception exception) {
             JOptionPane.showMessageDialog(
                 null,
-                "Could not initialise SQLite: " + exception.getMessage(),
+                "Could not start: " + exception.getMessage(),
                 "Startup error",
                 JOptionPane.ERROR_MESSAGE);
           }
         });
   }
-
-  private static void ensureDefaultDocument(final DatabaseManager database) {
-    String sql =
-      "INSERT OR IGNORE INTO documents "
-        + "(id, title, pdf_path, page_count) VALUES (?,?,?,?)";
-    try (Connection connection = database.connect();
-        PreparedStatement statement = connection.prepareStatement(sql)) {
-      statement.setString(1, "unsaved-document");
-      statement.setString(2, "Unsaved Document");
-      statement.setString(DOCUMENT_ID_INDEX, "");
-      statement.setInt(PAGE_COUNT_INDEX, 1);
-      statement.executeUpdate();
-    } catch (Exception exception) {
-      throw new RuntimeException(
-          "Could not initialise default document", exception);
-    }
-  }
 }
-

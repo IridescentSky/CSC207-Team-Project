@@ -2,9 +2,12 @@ package view;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 
 /** Top toolbar grouping the wireframe actions into document, navigation and reference groups. */
 public final class ToolbarPanel extends JPanel {
@@ -27,6 +30,22 @@ public final class ToolbarPanel extends JPanel {
     /** Called when the user asks for the next page. */
     default void onNextPage() {}
 
+    /**
+     * Called when the user types a page number.
+     *
+     * @param page the requested one-based page, possibly out of range
+     */
+    default void onGoToPage(int page) {}
+
+    /** Called when the user asks to fit the page to the window width. */
+    default void onFitWidth() {}
+
+    /** Called when the user switches to selecting text. */
+    default void onSelectTextMode() {}
+
+    /** Called when the user switches to placing notes. */
+    default void onPlaceNoteMode() {}
+
     /** Called when the user asks to zoom in. */
     default void onZoomIn() {}
 
@@ -43,7 +62,19 @@ public final class ToolbarPanel extends JPanel {
     default void onLookupReference() {}
   }
 
-  private final JLabel pageLabel = new JLabel("Page 1 / -");
+  /** Width of the page number field in columns. */
+  private static final int PAGE_FIELD_COLUMNS = 3;
+
+  /** Editable current page number. */
+  private final JTextField pageField = new JTextField("-", PAGE_FIELD_COLUMNS);
+  /** Total page count. */
+  private final JLabel pageTotalLabel = new JLabel("/ -");
+  /** Toggle for text selection mode. */
+  private final JToggleButton selectTextToggle = new JToggleButton("Select text", true);
+  /** Toggle for note placement mode. */
+  private final JToggleButton placeNoteToggle = new JToggleButton("Place note");
+  /** Last page indicator, restored when the user types something that is not a number. */
+  private String shownPage = "-";
 
   /**
    * Builds the toolbar.
@@ -51,10 +82,13 @@ public final class ToolbarPanel extends JPanel {
    * @param actions the sink for toolbar events
    */
   public ToolbarPanel(final Actions actions) {
+    // Two rows, so every control stays visible on a laptop-sized window.
     setLayout(new BorderLayout());
-    add(buildDocumentGroup(actions), BorderLayout.WEST);
-    add(buildNavigationGroup(actions), BorderLayout.CENTER);
-    add(buildReferenceGroup(actions), BorderLayout.EAST);
+    final JPanel documentRow = new JPanel(new BorderLayout());
+    documentRow.add(buildDocumentGroup(actions), BorderLayout.WEST);
+    documentRow.add(buildReferenceGroup(actions), BorderLayout.EAST);
+    add(documentRow, BorderLayout.NORTH);
+    add(buildNavigationGroup(actions), BorderLayout.SOUTH);
   }
 
   private JPanel buildDocumentGroup(final Actions actions) {
@@ -81,11 +115,28 @@ public final class ToolbarPanel extends JPanel {
     zoomOut.addActionListener(event -> actions.onZoomOut());
     final JButton zoomIn = new JButton("Zoom +");
     zoomIn.addActionListener(event -> actions.onZoomIn());
+    final JButton fitWidth = new JButton("Fit width");
+    fitWidth.addActionListener(event -> actions.onFitWidth());
+    pageField.setHorizontalAlignment(JTextField.CENTER);
+    pageField.setToolTipText("Type a page number and press Enter");
+    pageField.addActionListener(event -> submitPage(actions));
     group.add(previous);
-    group.add(pageLabel);
+    group.add(new JLabel("Page"));
+    group.add(pageField);
+    group.add(pageTotalLabel);
     group.add(next);
     group.add(zoomOut);
     group.add(zoomIn);
+    group.add(fitWidth);
+    final ButtonGroup modes = new ButtonGroup();
+    modes.add(selectTextToggle);
+    modes.add(placeNoteToggle);
+    selectTextToggle.setToolTipText("Drag across text to select it, then press Ctrl+C");
+    placeNoteToggle.setToolTipText("Click on the page to choose where a note goes");
+    selectTextToggle.addActionListener(event -> actions.onSelectTextMode());
+    placeNoteToggle.addActionListener(event -> actions.onPlaceNoteMode());
+    group.add(selectTextToggle);
+    group.add(placeNoteToggle);
     return group;
   }
 
@@ -106,9 +157,31 @@ public final class ToolbarPanel extends JPanel {
   /**
    * Updates the page indicator.
    *
-   * @param text the page indicator text
+   * @param page the current one-based page, or 0 when no document is open
+   * @param pageCount the number of pages, or 0 when no document is open
    */
-  public void setPageLabel(final String text) {
-    pageLabel.setText(text);
+  public void setPageIndicator(final int page, final int pageCount) {
+    shownPage = page > 0 ? Integer.toString(page) : "-";
+    pageField.setText(shownPage);
+    pageTotalLabel.setText("/ " + (pageCount > 0 ? Integer.toString(pageCount) : "-"));
+  }
+
+  /**
+   * Shows which interaction mode is active, without firing the mode actions.
+   *
+   * @param selectText true for text selection, false for note placement
+   */
+  public void setSelectTextMode(final boolean selectText) {
+    selectTextToggle.setSelected(selectText);
+    placeNoteToggle.setSelected(!selectText);
+  }
+
+  private void submitPage(final Actions actions) {
+    final String text = pageField.getText().trim();
+    try {
+      actions.onGoToPage(Integer.parseInt(text));
+    } catch (NumberFormatException exception) {
+      pageField.setText(shownPage);
+    }
   }
 }

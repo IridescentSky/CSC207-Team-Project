@@ -138,6 +138,11 @@ public final class AnnotationSidebarPanel extends JPanel {
     annotationListModel.addElement(displayText);
   }
 
+  /** Empties the list of saved annotations, for example when another document opens. */
+  public void clearSavedEntries() {
+    annotationListModel.clear();
+  }
+
   /** Clears the annotation editor after a successful save. */
   public void clearEditor() {
     annotationEditor.setText("");

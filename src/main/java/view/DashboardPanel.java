@@ -19,9 +19,10 @@ public final class DashboardPanel extends JPanel {
   /**
    * Builds the dashboard.
    *
-   * @param onImport callback run when the user asks to import or open a document
+   * @param onImport callback run when the user asks to import a PDF
+   * @param onOpenSelected callback run when the user picks a listed document
    */
-  public DashboardPanel(final Runnable onImport) {
+  public DashboardPanel(final Runnable onImport, final Runnable onOpenSelected) {
     setLayout(new BorderLayout());
     setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
@@ -38,7 +39,7 @@ public final class DashboardPanel extends JPanel {
     documentList.addListSelectionListener(
         event -> {
           if (!event.getValueIsAdjusting()) {
-            onImport.run();
+            onOpenSelected.run();
           }
         });
 
