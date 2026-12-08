@@ -14,8 +14,12 @@ public final class GeminiExplanationStrategy extends LlmExplanationStrategy
   /** Base endpoint; the model and key are appended below. */
   private static final String ENDPOINT_TEMPLATE =
       "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s";
-  /** Free-tier model used for explanations. */
-  private static final String MODEL = "gemini-2.0-flash";
+  /**
+   * Free-tier model used for explanations. The previous {@code gemini-2.0-flash} was retired
+   * by Google and now answers with HTTP 404 "no longer available"; this is the supported
+   * flash-lite replacement.
+   */
+  private static final String MODEL = "gemini-3.5-flash-lite";
   /** Environment variable holding the API key. */
   public static final String API_KEY_VARIABLE = "GEMINI_API_KEY";
 
